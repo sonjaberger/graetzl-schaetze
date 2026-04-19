@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grätzl-Schätze</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    /* ── Theme colors (synced from JS variables on page load) ── */
+    :root {
+      --main-color: #4b776a;
+      --main-color-hover: #3e6559;
+      --second-color: #ffffff;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f5f5f5;
+      color: #333;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--main-color);
+      color: white;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 600; }
+    .lang-toggle {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.4);
+      color: white;
+      padding: 4px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .lang-toggle:hover { background: rgba(255,255,255,0.3); }
+
+    /* ── Layout ── */
+    .container { display: flex; height: calc(100vh - 52px); }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      width: 340px;
+      min-width: 280px;
+      background: var(--second-color);
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #ddd;
+      overflow: hidden;
+    }
+
+    /* ── Filters ── */
+    .filters {
+      padding: 12px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .filters input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    /* ── Collapsible category header ── */
+    .category-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      padding: 2px 0;
+    }
+    .category-header span {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .category-toggle-arrow {
+      font-size: 0.7rem;
+      color: #999;
+      transition: transform 0.2s ease;
+    }
+    .category-toggle-arrow.collapsed {
+      transform: rotate(-90deg);
+    }
+    .category-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      overflow: hidden;
+      max-height: 500px;
+      transition: max-height 0.25s ease, opacity 0.2s ease;
+      opacity: 1;
+    }
+    .category-chips.collapsed {
+      max-height: 0;
+      opacity: 0;
+      margin-top: -8px;
+    }
+
+    /* ── Category chips ── */
+    .chip {
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      border: 2px solid #ccc;
+      background: white;
+      transition: all 0.15s;
+      font-weight: 500;
+    }
+    .chip.active { color: white; border-color: transparent; }
+    .chip:not(.active):hover { background: #f0f0f0; }
+
+    /* ── Place list and cards ── */
+    .place-list { flex: 1; overflow-y: auto; padding: 8px 12px; }
+    .place-card {
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border-radius: 8px;
+      border-left: 4px solid #ccc;
+      background: #fafafa;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .place-card:hover { background: #f0f0f0; }
+    .place-card.selected { background: #e8f5e9; }
+    .place-card h3 { font-size: 0.92rem; margin-bottom: 2px; }
+    .place-card .category-label { font-size: 0.75rem; opacity: 0.7; }
+    .place-card .comment { font-size: 0.82rem; margin-top: 4px; color: #555; line-height: 1.3; }
+    .place-count {
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      color: #888;
+      border-top: 1px solid #eee;
+    }
+
+    /* ── Map ── */
+    #map { flex: 1; }
+
+    /* ── Buttons ── */
+    .suggest-btn {
+      margin: 6px 12px;
+      padding: 10px;
+      background: var(--main-color);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      text-align: center;
+    }
+    .suggest-btn:hover { background: var(--main-color-hover); }
+    #openGmapsBtn {
+      background: var(--main-color);
+      color: white;
+      border: 2px solid var(--main-color);
+    }
+    #openGmapsBtn:hover {
+      background: var(--main-color-hover);
+    }
+
+    /* ── Modals ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 10000;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--second-color);
+      border-radius: 12px;
+      padding: 24px;
+      width: 90%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h2 { margin-bottom: 16px; font-size: 1.1rem; }
+    .modal label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      margin-bottom: 4px;
+      margin-top: 12px;
+    }
+    .modal input, .modal textarea, .modal select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-family: inherit;
+    }
+    .modal textarea { resize: vertical; min-height: 60px; }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 20px;
+      justify-content: flex-end;
+    }
+    .modal-actions button {
+      padding: 8px 20px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .btn-cancel { background: #e0e0e0; }
+    .btn-submit { background: var(--main-color); color: white; }
+    .btn-submit:hover { background: var(--main-color-hover); }
+
+    /* ── Suggest modal: map picker ── */
+    .map-picker-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .map-picker-header label { margin: 0; }
+    .locate-suggest-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 12px;
+      background: #e8f5e9;
+      color: #2d5016;
+      border: 1px solid #a5d6a7;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+    .locate-suggest-btn:hover { background: #c8e6c9; }
+    .locate-suggest-btn:disabled { opacity: 0.5; cursor: wait; }
+    #suggest-map {
+      width: 100%;
+      height: 220px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      margin-top: 6px;
+      cursor: crosshair;
+    }
+    .map-picker-hint { font-size: 0.78rem; color: #888; margin-top: 4px; }
+    .coord-row { display: flex; gap: 8px; margin-top: 4px; }
+    .coord-row input { flex: 1; }
+    .coord-label-row { display: flex; gap: 8px; margin-top: 12px; }
+    .coord-label-row label { flex: 1; margin-top: 0; }
+    .address-loading {
+      font-size: 0.78rem;
+      color: #2d5016;
+      font-style: italic;
+      margin-top: 2px;
+      min-height: 1em;
+    }
+
+    /* ── Map controls ── */
+    .leaflet-locate-btn {
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      font-size: 18px;
+      text-decoration: none !important;
+      cursor: pointer;
+      background: white;
+      color: #333;
+      line-height: 34px;
+    }
+    .leaflet-locate-btn:hover { background: #f4f4f4; }
+    .leaflet-locate-btn.locating { animation: pulse-locate 1s ease-in-out infinite; }
+    .leaflet-fullscreen-btn {
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      font-size: 16px;
+      text-decoration: none !important;
+      cursor: pointer;
+      background: white;
+      color: #333;
+      line-height: 34px;
+    }
+    .leaflet-fullscreen-btn:hover { background: #f4f4f4; }
+
+    /* ── Animations ── */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(2.5); opacity: 0; }
+    }
+    @keyframes pulse-locate {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* ── User location marker ── */
+    .user-loc-outer {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(66,133,244,0.2);
+      display: flex; align-items: center; justify-content: center;
+      animation: pulse-ring 2s ease-out infinite;
+    }
+    .user-loc-inner {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #4285F4; border: 2px solid white;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+    }
+
+    /* ── Popups ── */
+    .leaflet-popup-content { font-size: 0.88rem; line-height: 1.4; }
+    .leaflet-popup-content h3 { margin: 0 0 4px 0; font-size: 1rem; }
+    .popup-category { font-size: 0.78rem; opacity: 0.6; margin-bottom: 6px; }
+    .popup-comment { margin-top: 6px; }
+    .popup-address { font-size: 0.8rem; color: #888; margin-top: 4px; }
+    .popup-links { margin-top: 6px; }
+    .popup-links a, .card-links a {
+      display: inline-block;
+      color: #1a73e8;
+      text-decoration: none;
+      font-size: 0.82rem;
+      margin-right: 10px;
+    }
+    .card-links { margin-top: 6px; }
+
+    /* ── Feedback ── */
+    .fb-place-name {
+      font-weight: 500;
+      color: var(--main-color);
+      margin-bottom: 4px;
+      font-size: 0.95rem;
+    }
+
+    /* ── Loading state ── */
+    .loading {
+      display: flex; align-items: center; justify-content: center;
+      height: 100px; color: #888;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      .container { flex-direction: column-reverse; }
+      .sidebar { width: 100%; height: 45vh; min-width: unset; border-right: none; border-top: 1px solid #ddd; }
+      #map { height: 55vh; }
+      .modal { max-width: 95%; }
+      #suggest-map { height: 180px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1 id="site-title">Grätzl-Schätze</h1>
+  <button class="lang-toggle" onclick="toggleLanguage()" id="lang-btn">EN</button>
+</header>
+
+<div class="container">
+  <div class="sidebar">
+    <div class="filters">
+      <input type="text" id="search" placeholder="Suche…" oninput="filterPlaces()" />
+      <div class="category-header" onclick="toggleCategories()">
+        <span id="category-header-text">Kategorien</span>
+        <span class="category-toggle-arrow" id="category-arrow">▼</span>
+      </div>
+      <div class="category-chips" id="category-chips"></div>
+    </div>
+    <div class="place-list" id="place-list">
+      <div class="loading" id="loading">Lade Orte…</div>
+    </div>
+    <div class="place-count" id="place-count"></div>
+    <button class="suggest-btn" id="openGmapsBtn" onclick="openListLink()">In Google Maps öffnen</button>
+    <button class="suggest-btn" id="suggest-btn" onclick="openSuggestModal()">Ort vorschlagen</button>
+  </div>
+  <div id="map"></div>
+</div>
+
+<!-- Suggest Modal -->
+<div class="modal-overlay" id="suggest-modal">
+  <div class="modal">
+    <h2 id="modal-title">Ort vorschlagen</h2>
+    <label for="sug-name" id="sug-name-label">Name</label>
+    <input type="text" id="sug-name" />
+    <div class="map-picker-header">
+      <label id="map-picker-label">Ort auf der Karte wählen</label>
+      <button type="button" class="locate-suggest-btn" id="locate-suggest-btn" onclick="useMyLocationSuggest()">
+        📍 <span id="locate-suggest-text">Mein Standort</span>
+      </button>
+    </div>
+    <div id="suggest-map"></div>
+    <div class="map-picker-hint" id="map-picker-hint">Klicke auf die Karte, um den Ort zu markieren.</div>
+    <div class="coord-label-row">
+      <label for="sug-lat" id="sug-lat-label">Breitengrad</label>
+      <label for="sug-lng" id="sug-lng-label">Längengrad</label>
+    </div>
+    <div class="coord-row">
+      <input type="text" id="sug-lat" placeholder="48.2082" readonly />
+      <input type="text" id="sug-lng" placeholder="16.3738" readonly />
+    </div>
+    <label for="sug-address" id="sug-address-label">Adresse</label>
+    <input type="text" id="sug-address" placeholder="" />
+    <div class="address-loading" id="address-loading"></div>
+    <label for="sug-category" id="sug-category-label">Kategorie</label>
+    <select id="sug-category"></select>
+    <label for="sug-comment" id="sug-comment-label">Kommentar</label>
+    <textarea id="sug-comment"></textarea>
+    <label for="sug-author" id="sug-author-label">Dein Name (optional)</label>
+    <input type="text" id="sug-author" />
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeSuggestModal()" id="btn-cancel-text">Abbrechen</button>
+      <button class="btn-submit" onclick="submitSuggestion()" id="btn-submit-text">Absenden</button>
+    </div>
+  </div>
+</div>
+
+<!-- Feedback Modal -->
+<div class="modal-overlay" id="feedback-modal">
+  <div class="modal" style="max-width:460px;">
+    <h2 id="fb-title">Feedback</h2>
+    <p class="fb-place-name" id="fb-place-name"></p>
+    <label for="fb-text" id="fb-text-label">Dein Feedback</label>
+    <textarea id="fb-text" placeholder="Dein Feedback zu diesem Ort…"></textarea>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeFeedbackModal()" id="fb-cancel-text">Abbrechen</button>
+      <button class="btn-submit" onclick="submitFeedback()" id="fb-submit-text">Absenden</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+
+/* ═══════════════════════════════════════════════════════════════
+   CONFIGURATION
+   Change these values to adapt the app to your city and branding.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Theme colors — applied as CSS custom properties on page load.
+   MAIN_COLOR:       header background, buttons, accent color
+   MAIN_COLOR_HOVER: button hover state (should be slightly darker than MAIN_COLOR)
+   SECOND_COLOR:     sidebar and modal background */
+var MAIN_COLOR       = "#4b776a";
+var MAIN_COLOR_HOVER = "#3e6559";
+var SECOND_COLOR     = "#ffffff";
+
+/* Google Apps Script web app URL — your API endpoint */
+var API_URL = "https://script.google.com/macros/s/AKfycbzFJYAe8WOoza0CriWI2r5OcRZfu3SFz2__qofSNbs-ELHqvuScz1vDwdK1allL6CZ3wg/exec";
+
+/* Google Maps list links (one per language) */
+var LIST_LINK_DE = "https://maps.app.goo.gl/qvtKiMLrzJCYSqR49";
+var LIST_LINK_EN = "https://maps.app.goo.gl/qvtKiMLrzJCYSqR49";
+
+/* Default map center and zoom — set these to your city */
+var DEFAULT_LAT  = 48.2082;
+var DEFAULT_LNG  = 16.3738;
+var DEFAULT_ZOOM = 13;
+
+/* Fallback data used when the API is unreachable and no cache exists */
+var TEST_DATA = {
+  places: [
+    { id: 1, name: "Donaukanal", lat: 48.2127, lng: 16.3731, category: "walk", comment_de: "Schöner Spaziergang am Donaukanal.", comment_en: "Nice walk along the Danube Canal.", address: "Donaukanal, 1020 Wien" },
+    { id: 2, name: "Prater", lat: 48.2165, lng: 16.3956, category: "park", comment_de: "Wiens grüne Lunge.", comment_en: "Vienna's green lung.", address: "Prater, 1020 Wien" },
+    { id: 3, name: "Stephansplatz", lat: 48.2084, lng: 16.3731, category: "landmark", comment_de: "Zentrum von Wien.", comment_en: "Center of Vienna.", address: "Stephansplatz, 1010 Wien" }
+  ],
+  categories: [
+    { key: "walk", name_de: "Spaziergang", name_en: "Walk", color: "#4CAF50" },
+    { key: "park", name_de: "Park", name_en: "Park", color: "#66BB6A" },
+    { key: "landmark", name_de: "Sehenswürdigkeit", name_en: "Landmark", color: "#FF9800" }
+  ]
+};
+
+
+/* ═══════════════════════════════════════════════════════════════
+   STATE VARIABLES
+   ═══════════════════════════════════════════════════════════════ */
+
+var allPlaces = [];
+var allCategories = [];
+
+/* Detect language from URL parameter (?lang=de or ?lang=en), default English */
+var lang = (new URLSearchParams(window.location.search).get("lang") || "en").toLowerCase();
+if (lang !== "de" && lang !== "en") lang = "en";
+
+var activeCategories = new Set();
+var markers = {};
+var markerLayer = null;
+var map;
+var selectedPlaceId = null;
+var suggestMap = null;
+var suggestMarker = null;
+var reverseGeocodeTimeout = null;
+var userLocMarker = null;
+var userAccuracyCircle = null;
+var locateControlBtn = null;
+var fullscreenBtn = null;
+var feedbackPlace = null;
+var categoriesCollapsed = false;
+var _markerBatchRAF = null;
+var _lastDataFingerprint = "";
+var _pendingScrollId = null;
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LEAFLET ICON FIX
+   Ensures default marker icons load correctly from CDN.
+   ═══════════════════════════════════════════════════════════════ */
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
+  iconUrl:       'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png',
+  shadowUrl:     'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png',
+});
+
+
+/* ═══════════════════════════════════════════════════════════════
+   UTILITY FUNCTIONS
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Escapes HTML special characters to prevent XSS in dynamic content */
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/* Returns the localized comment for a place based on the current language.
+   Falls back to an empty string if the target language field is missing. */
+function getComment(p) {
+  if (lang === "en") return (p.comment_en && p.comment_en.trim()) ? p.comment_en : "";
+  return p.comment_de || "";
+}
+
+/* Shows a temporary toast notification at the bottom of the screen */
+function showToast(msg) {
+  var toast = document.getElementById("toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "toast";
+    toast.style.cssText = "position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:white;padding:10px 20px;border-radius:8px;font-size:0.9rem;z-index:20000;transition:opacity 0.3s;pointer-events:none;";
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.opacity = "1";
+  clearTimeout(toast._timeout);
+  toast._timeout = setTimeout(function() { toast.style.opacity = "0"; }, 3000);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   INITIALIZATION
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Main entry point — sets up map, controls, language, then loads data */
+document.addEventListener("DOMContentLoaded", async function() {
+  applyThemeColors();
+
+  map = L.map("map").setView([DEFAULT_LAT, DEFAULT_LNG], DEFAULT_ZOOM);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '&copy; <a href="https://openstreetmap.org">OpenStreetMap</a>',
+    maxZoom: 19
+  }).addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+
+  addLocateControl();
+  addFullscreenControl();
+  setupFullscreenListener();
+
+  /* Apply language to all UI text (skip rendering — no data loaded yet) */
+  applyLanguage(true);
+
+  await loadData();
+
+  /* Close feedback modal when clicking the overlay background */
+  document.getElementById("feedback-modal").addEventListener("click", function(e) {
+    if (e.target === this) closeFeedbackModal();
+  });
+});
+
+/* Syncs the JS color configuration variables to CSS custom properties */
+function applyThemeColors() {
+  document.documentElement.style.setProperty("--main-color", MAIN_COLOR);
+  document.documentElement.style.setProperty("--main-color-hover", MAIN_COLOR_HOVER);
+  document.documentElement.style.setProperty("--second-color", SECOND_COLOR);
+}
+
+/* Updates all static UI text to match the current language.
+   Pass skipRender=true during initial load (before data is available)
+   to avoid clearing the loading indicator. */
+function applyLanguage(skipRender) {
+  var de = (lang === "de");
+
+  /* Browser tab title and html lang attribute */
+  document.title = de ? "Grätzl-Schätze" : "District Gems";
+  document.documentElement.lang = lang;
+
+  /* Header */
+  document.getElementById("lang-btn").textContent = de ? "EN" : "DE";
+  document.getElementById("site-title").textContent = de ? "Grätzl-Schätze" : "District Gems";
+
+  /* Sidebar controls */
+  document.getElementById("search").placeholder = de ? "Suche…" : "Search…";
+  document.getElementById("suggest-btn").textContent = de ? "Ort vorschlagen" : "Suggest a place";
+  document.getElementById("openGmapsBtn").textContent = de ? "In Google Maps anzeigen" : "View in Google Maps";
+
+  /* Loading indicator */
+  var loadingEl = document.getElementById("loading");
+  if (loadingEl) loadingEl.textContent = de ? "Lade Orte…" : "Loading places…";
+
+  /* Suggest modal */
+  document.getElementById("modal-title").textContent = de ? "Ort vorschlagen" : "Suggest a place";
+  document.getElementById("sug-name-label").textContent = "Name";
+  document.getElementById("map-picker-label").textContent = de ? "Ort auf der Karte wählen *" : "Pick location on map *";
+  document.getElementById("map-picker-hint").textContent = de ? "Klicke auf die Karte, um den Ort zu markieren." : "Click on the map to mark the location.";
+  document.getElementById("sug-lat-label").textContent = de ? "Breitengrad" : "Latitude";
+  document.getElementById("sug-lng-label").textContent = de ? "Längengrad" : "Longitude";
+  document.getElementById("sug-address-label").textContent = de ? "Adresse" : "Address";
+  document.getElementById("sug-category-label").textContent = de ? "Kategorie" : "Category";
+  document.getElementById("sug-comment-label").textContent = de ? "Kommentar" : "Comment";
+  document.getElementById("sug-author-label").textContent = de ? "Dein Name (optional)" : "Your name (optional)";
+  document.getElementById("btn-cancel-text").textContent = de ? "Abbrechen" : "Cancel";
+  document.getElementById("btn-submit-text").textContent = de ? "Absenden" : "Submit";
+  document.getElementById("locate-suggest-text").textContent = de ? "Mein Standort" : "My location";
+
+  /* Feedback modal */
+  document.getElementById("fb-title").textContent = "Feedback";
+  document.getElementById("fb-text-label").textContent = de ? "Dein Feedback" : "Your feedback";
+  document.getElementById("fb-text").placeholder = de ? "Dein Feedback zu diesem Ort…" : "Your feedback about this place…";
+  document.getElementById("fb-cancel-text").textContent = de ? "Abbrechen" : "Cancel";
+  document.getElementById("fb-submit-text").textContent = de ? "Absenden" : "Submit";
+
+  /* Map control tooltips */
+  if (locateControlBtn) locateControlBtn.title = de ? "Mein Standort" : "My location";
+  if (fullscreenBtn) fullscreenBtn.title = de ? "Vollbild" : "Fullscreen";
+
+  /* Re-render data-driven content (skip during init before data is loaded) */
+  if (!skipRender) {
+    renderCategoryChips();
+    renderPlaces();
+    renderMarkers();
+    populateSuggestCategories();
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   MAP CONTROLS
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Adds the "My location" geolocation button to the top-right of the map */
+function addLocateControl() {
+  var LocateControl = L.Control.extend({
+    options: { position: "topright" },
+    onAdd: function() {
+      var container = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+      var btn = L.DomUtil.create("a", "leaflet-locate-btn", container);
+      btn.href = "#";
+      btn.title = lang === "de" ? "Mein Standort" : "My location";
+      btn.innerHTML = "📍";
+      locateControlBtn = btn;
+      L.DomEvent.on(btn, "click", function(e) {
+        L.DomEvent.preventDefault(e);
+        L.DomEvent.stopPropagation(e);
+        locateUserOnMap();
+      });
+      return container;
+    }
+  });
+  new LocateControl().addTo(map);
+}
+
+/* Uses the browser Geolocation API to center the map on the user's position
+   and displays an accuracy circle and pulsing dot */
+function locateUserOnMap() {
+  if (!navigator.geolocation) { showToast(lang === "de" ? "Standorterkennung wird nicht unterstützt." : "Geolocation is not supported."); return; }
+  if (locateControlBtn) locateControlBtn.classList.add("locating");
+  navigator.geolocation.getCurrentPosition(function(pos) {
+    if (locateControlBtn) locateControlBtn.classList.remove("locating");
+    var lat = pos.coords.latitude, lng = pos.coords.longitude, acc = pos.coords.accuracy;
+    map.setView([lat, lng], 16);
+    if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
+    userAccuracyCircle = L.circle([lat, lng], { radius: acc, color: "#4285F4", fillColor: "#4285F4", fillOpacity: 0.1, weight: 1 }).addTo(map);
+    var locIcon = L.divIcon({ className: "user-location-icon", html: '<div class="user-loc-outer"><div class="user-loc-inner"></div></div>', iconSize: [24,24], iconAnchor: [12,12] });
+    if (userLocMarker) map.removeLayer(userLocMarker);
+    userLocMarker = L.marker([lat, lng], { icon: locIcon, interactive: false }).addTo(map);
+  }, function(err) {
+    if (locateControlBtn) locateControlBtn.classList.remove("locating");
+    if (err.code === 1) showToast(lang === "de" ? "Standortzugriff verweigert." : "Location access denied.");
+    else if (err.code === 2) showToast(lang === "de" ? "Standort nicht verfügbar." : "Location unavailable.");
+    else showToast(lang === "de" ? "Standort-Zeitüberschreitung." : "Location timeout.");
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
+/* Adds the fullscreen toggle button to the top-left of the map */
+function addFullscreenControl() {
+  var FullscreenControl = L.Control.extend({
+    options: { position: "topleft" },
+    onAdd: function() {
+      var container = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+      var btn = L.DomUtil.create("a", "leaflet-fullscreen-btn", container);
+      btn.href = "#";
+      btn.title = lang === "de" ? "Vollbild" : "Fullscreen";
+      btn.innerHTML = "⛶";
+      fullscreenBtn = btn;
+      L.DomEvent.on(btn, "click", function(e) {
+        L.DomEvent.preventDefault(e);
+        L.DomEvent.stopPropagation(e);
+        toggleMapFullscreen();
+      });
+      return container;
+    }
+  });
+  new FullscreenControl().addTo(map);
+}
+
+/* Enters or exits browser fullscreen mode for the map element */
+function toggleMapFullscreen() {
+  var mapEl = document.getElementById("map");
+  if (!document.fullscreenElement) {
+    if (mapEl.requestFullscreen) mapEl.requestFullscreen();
+    else if (mapEl.webkitRequestFullscreen) mapEl.webkitRequestFullscreen();
+    else if (mapEl.msRequestFullscreen) mapEl.msRequestFullscreen();
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen();
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    else if (document.msExitFullscreen) document.msExitFullscreen();
+  }
+}
+
+/* Registers listeners for fullscreen state changes across browser prefixes */
+function setupFullscreenListener() {
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+  document.addEventListener("msfullscreenchange", onFullscreenChange);
+}
+
+/* Updates the fullscreen button icon/tooltip and resizes the map
+   when fullscreen state changes */
+function onFullscreenChange() {
+  var isFullscreen = !!document.fullscreenElement;
+  if (fullscreenBtn) {
+    fullscreenBtn.innerHTML = isFullscreen ? "✕" : "⛶";
+    fullscreenBtn.title = isFullscreen
+      ? (lang === "de" ? "Vollbild beenden" : "Exit fullscreen")
+      : (lang === "de" ? "Vollbild" : "Fullscreen");
+  }
+  setTimeout(function() { map.invalidateSize(); }, 100);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   DATA LOADING & PROCESSING
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Fetches place data from the API. Uses localStorage as a cache so the
+   map renders instantly on repeat visits, then refreshes in the background.
+   Falls back to TEST_DATA if the API is unreachable and no cache exists. */
+async function loadData() {
+  var loadingEl = document.getElementById("loading");
+  var cached = null;
+  try {
+    var raw = localStorage.getItem("vw_data_v1");
+    if (raw) cached = JSON.parse(raw);
+  } catch (e) {}
+
+  if (cached && cached.places && cached.places.length) {
+    processData(cached);
+    if (loadingEl) loadingEl.style.display = "none";
+    setTimeout(function() { map.invalidateSize(); }, 100);
+  }
+
+  var data = null;
+  try {
+    var resp = await fetch(API_URL);
+    data = await resp.json();
+    try { localStorage.setItem("vw_data_v1", JSON.stringify(data)); } catch (e) {}
+  } catch (e) {
+    if (!cached) data = TEST_DATA;
+  }
+
+  if (data) {
+    processData(data);
+  }
+
+  if (loadingEl) loadingEl.style.display = "none";
+  setTimeout(function() { map.invalidateSize(); renderMarkers(); }, 300);
+}
+
+/* Processes raw API data: normalizes coordinates, resolves category keys,
+   auto-discovers unknown categories, and triggers full UI rendering.
+   Uses a fingerprint to skip redundant processing of identical data. */
+function processData(data) {
+  var places = data.places || [];
+  var cats   = data.categories || [];
+  var fp = places.length + "|" + cats.length + "|" +
+    (places[0] ? places[0].id + "." + places[0].name : "") + "|" +
+    (places[places.length - 1] ? places[places.length - 1].id + "." + places[places.length - 1].name : "");
+  if (fp === _lastDataFingerprint) return;
+  _lastDataFingerprint = fp;
+
+  allPlaces = places;
+  allCategories = cats;
+
+  /* Normalize coordinates (handle comma decimals and string values) */
+  allPlaces.forEach(function(p) {
+    if (typeof p.lat === "string") p.lat = p.lat.replace(",", ".");
+    if (typeof p.lng === "string") p.lng = p.lng.replace(",", ".");
+    p.lat = Number(p.lat);
+    p.lng = Number(p.lng);
+  });
+  allPlaces = allPlaces.filter(function(p) {
+    return isFinite(p.lat) && isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0);
+  });
+
+  /* Trim category keys */
+  allCategories.forEach(function(c) { c.key = String(c.key || "").trim(); });
+  allPlaces.forEach(function(p) { p.category = String(p.category || "").trim(); });
+
+  /* Build a lookup to match place categories by key or localized name */
+  var catLookup = {};
+  allCategories.forEach(function(c) {
+    catLookup[c.key.toLowerCase()] = c.key;
+    if (c.name_de) catLookup[c.name_de.trim().toLowerCase()] = c.key;
+    if (c.name_en) catLookup[c.name_en.trim().toLowerCase()] = c.key;
+  });
+
+  var catKeySet = new Set(allCategories.map(function(c) { return c.key; }));
+  allPlaces.forEach(function(p) {
+    if (!p.category) return;
+    if (catKeySet.has(p.category)) return;
+    var canonical = catLookup[p.category.toLowerCase()];
+    if (canonical) p.category = canonical;
+  });
+
+  /* Auto-discover categories that appear in places but not in the categories list */
+  var defaultColors = ["#4CAF50","#FF9800","#2196F3","#9C27B0","#F44336","#00BCD4","#795548","#E91E63","#3F51B5","#009688"];
+  var cIdx = allCategories.length;
+  var knownKeys = new Set(allCategories.map(function(c) { return c.key; }));
+  allPlaces.forEach(function(p) {
+    if (p.category && !knownKeys.has(p.category)) {
+      knownKeys.add(p.category);
+      allCategories.push({ key: p.category, name_de: p.category, name_en: p.category, color: defaultColors[cIdx % defaultColors.length] });
+      cIdx++;
+    }
+  });
+
+  if (allCategories.length === 0) {
+    var unique = [], seen = {};
+    allPlaces.forEach(function(p) { if (p.category && !seen[p.category]) { seen[p.category] = true; unique.push(p.category); } });
+    unique.forEach(function(key, i) { allCategories.push({ key: key, name_de: key, name_en: key, color: defaultColors[i % defaultColors.length] }); });
+  }
+
+  /* Activate all categories by default */
+  activeCategories.clear();
+  allCategories.forEach(function(c) { activeCategories.add(c.key); });
+
+  renderCategoryChips();
+  renderPlaces();
+  renderMarkers();
+  populateSuggestCategories();
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   RENDERING
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Renders the category filter chips in the sidebar.
+   Includes an "All" toggle chip and one chip per category. */
+function renderCategoryChips() {
+  var container = document.getElementById("category-chips");
+  container.innerHTML = "";
+
+  document.getElementById("category-header-text").textContent = lang === "de" ? "Kategorien" : "Categories";
+
+  var allActive = activeCategories.size === allCategories.length && allCategories.length > 0;
+
+  var allChip = document.createElement("span");
+  allChip.className = "chip" + (allActive ? " active" : "");
+  if (allActive) { allChip.style.background = "#555"; allChip.style.borderColor = "#555"; }
+  else { allChip.style.background = ""; allChip.style.borderColor = ""; }
+  allChip.textContent = lang === "de" ? "Alle" : "All";
+  allChip.onclick = function() {
+    if (allActive) {
+      activeCategories.clear();
+    } else {
+      activeCategories.clear();
+      allCategories.forEach(function(c) { activeCategories.add(c.key); });
+    }
+    renderCategoryChips();
+    filterPlaces();
+  };
+  container.appendChild(allChip);
+
+  allCategories.forEach(function(cat) {
+    var chip = document.createElement("span");
+    var isActive = activeCategories.has(cat.key);
+    chip.className = "chip" + (isActive ? " active" : "");
+    if (isActive) { chip.style.background = cat.color; chip.style.borderColor = cat.color; }
+    chip.textContent = lang === "de" ? cat.name_de : cat.name_en;
+    chip.onclick = function() {
+      if (activeCategories.has(cat.key)) activeCategories.delete(cat.key);
+      else activeCategories.add(cat.key);
+      renderCategoryChips();
+      filterPlaces();
+    };
+    container.appendChild(chip);
+  });
+}
+
+/* Renders place cards in the sidebar list.
+   Uses requestAnimationFrame batching (60 cards per frame) for smooth rendering. */
+function renderPlaces() {
+  var list = document.getElementById("place-list");
+  var filtered = getFilteredPlaces();
+  list.innerHTML = "";
+
+  var catMap = {};
+  allCategories.forEach(function(c) { catMap[c.key] = c; });
+
+  var BATCH = 60;
+  var idx = 0;
+
+  function renderBatch() {
+    var fragment = document.createDocumentFragment();
+    var end = Math.min(idx + BATCH, filtered.length);
+    for (; idx < end; idx++) {
+      var p = filtered[idx];
+      var cat = catMap[p.category];
+      var catColor = cat ? cat.color : "#ccc";
+      var catName = cat ? (lang === "de" ? cat.name_de : cat.name_en) : p.category;
+      var comment = getComment(p);
+
+      var feedbackHtml = '<a href="#" onclick="event.stopPropagation();openFeedbackModal(' + p.id + ')">💬 Feedback</a>';
+      var gmapsHtml = '';
+      if (p.gmaps_url) {
+        gmapsHtml = '<a href="' + escapeHtml(p.gmaps_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📍 Google Maps</a>';
+      }
+
+      var card = document.createElement("div");
+      card.className = "place-card" + (selectedPlaceId === p.id ? " selected" : "");
+      card.style.borderLeftColor = catColor;
+      card.dataset.placeId = p.id;
+      card.innerHTML =
+        '<h3>' + escapeHtml(p.name) + '</h3>' +
+        '<span class="category-label">' + escapeHtml(catName) + '</span>' +
+        (comment ? '<div class="comment">' + escapeHtml(comment) + '</div>' : '') +
+        '<div class="card-links">' + feedbackHtml + gmapsHtml + '</div>';
+      card.onclick = (function(place) { return function() { selectPlace(place); }; })(p);
+      fragment.appendChild(card);
+    }
+    list.appendChild(fragment);
+    if (idx < filtered.length) {
+      requestAnimationFrame(renderBatch);
+    } else {
+      var scrollId = _pendingScrollId || selectedPlaceId;
+      if (scrollId != null) {
+        var card = document.querySelector('.place-card[data-place-id="' + scrollId + '"]');
+        if (card) {
+          card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          _pendingScrollId = null;
+        }
+      }
+    }
+  }
+  renderBatch();
+
+  document.getElementById("place-count").textContent = filtered.length + (lang === "de" ? " Orte" : " places");
+}
+
+/* Renders map markers for all filtered places.
+   Uses requestAnimationFrame batching (80 markers per frame) for performance. */
+function renderMarkers() {
+  if (_markerBatchRAF) { cancelAnimationFrame(_markerBatchRAF); _markerBatchRAF = null; }
+  markerLayer.clearLayers();
+  markers = {};
+  var filtered = getFilteredPlaces();
+
+  var catMap = {};
+  allCategories.forEach(function(c) { catMap[c.key] = c; });
+
+  var BATCH = 80;
+  var idx = 0;
+
+  function addBatch() {
+    var end = Math.min(idx + BATCH, filtered.length);
+    for (; idx < end; idx++) {
+      var p = filtered[idx];
+      var cat = catMap[p.category];
+      var color = cat ? cat.color : "#888";
+      var icon = L.divIcon({
+        className: "place-marker-icon",
+        html: '<div style="width:14px;height:14px;border-radius:50%;background:' + color +
+          ';border:2px solid white;box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>',
+        iconSize: [14, 14], iconAnchor: [7, 7], popupAnchor: [0, -10]
+      });
+      var comment = getComment(p);
+      var catName = cat ? (lang === "de" ? cat.name_de : cat.name_en) : "";
+
+      var feedbackLink = '<a href="#" onclick="event.preventDefault();event.stopPropagation();openFeedbackModal(' + p.id + ')">💬 Feedback</a>';
+      var gmapsLink = '';
+      if (p.gmaps_url) {
+        gmapsLink = '<a href="' + escapeHtml(p.gmaps_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📍 Google Maps</a>';
+      }
+
+      var popupContent =
+        '<h3>' + escapeHtml(p.name) + '</h3>' +
+        '<div class="popup-category">' + escapeHtml(catName) + '</div>' +
+        (comment ? '<div class="popup-comment">' + escapeHtml(comment) + '</div>' : '') +
+        (p.address ? '<div class="popup-address">' + escapeHtml(p.address) + '</div>' : '') +
+        '<div class="popup-links">' + feedbackLink + gmapsLink + '</div>';
+
+      var marker = createHoverMarker(p, icon, popupContent);
+      markerLayer.addLayer(marker);
+      markers[p.id] = marker;
+    }
+    if (idx < filtered.length) {
+      _markerBatchRAF = requestAnimationFrame(addBatch);
+    }
+  }
+  addBatch();
+}
+
+/* Creates a map marker with hover-to-preview (opens popup on mouseover)
+   and click-to-select behavior. The popup stays open while the mouse
+   is over the marker or the popup itself. */
+function createHoverMarker(p, icon, popupContent) {
+  var marker = L.marker([p.lat, p.lng], { icon: icon });
+  marker.bindPopup(popupContent, { maxWidth: 260 });
+
+  marker.on("mouseover", function() {
+    clearTimeout(this._hoverCloseTimeout);
+    this.openPopup();
+  });
+
+  marker.on("mouseout", function() {
+    var self = this;
+    self._hoverCloseTimeout = setTimeout(function() {
+      if (selectedPlaceId !== p.id) self.closePopup();
+    }, 400);
+  });
+
+  marker.on("click", function() {
+    clearTimeout(this._hoverCloseTimeout);
+    selectPlace(p);
+  });
+
+  marker.on("popupopen", function() {
+    var self = this;
+    var el = self.getPopup() && self.getPopup().getElement();
+    if (el) {
+      el.onmouseenter = function() {
+        clearTimeout(self._hoverCloseTimeout);
+      };
+      el.onmouseleave = function() {
+        if (selectedPlaceId !== p.id) {
+          self._hoverCloseTimeout = setTimeout(function() {
+            self.closePopup();
+          }, 400);
+        }
+      };
+    }
+  });
+
+  return marker;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   FILTERING & SELECTION
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Returns places matching the current search query and active category filters.
+   Searches across name, both comment languages, and address. */
+function getFilteredPlaces() {
+  var query = document.getElementById("search").value.toLowerCase();
+  return allPlaces.filter(function(p) {
+    if (!activeCategories.has(p.category)) return false;
+    if (query) {
+      var name = (p.name || "").toLowerCase();
+      var cDE = (p.comment_de || "").toLowerCase();
+      var cEN = (p.comment_en || "").toLowerCase();
+      var address = (p.address || "").toLowerCase();
+      if (!name.includes(query) && !cDE.includes(query) && !cEN.includes(query) && !address.includes(query)) return false;
+    }
+    return true;
+  });
+}
+
+/* Triggered when search input or category filters change — re-renders everything */
+function filterPlaces() { renderPlaces(); renderMarkers(); }
+
+/* Selects a place: centers the map on it, opens its popup, and highlights
+   the corresponding card in the sidebar */
+function selectPlace(p) {
+  selectedPlaceId = p.id;
+  map.setView([p.lat, p.lng], 16);
+  if (markers[p.id]) markers[p.id].openPopup();
+  highlightAndScrollToCard(p.id);
+}
+
+/* Highlights the selected place card in the sidebar and scrolls it into view.
+   If the card hasn't been rendered yet (due to batching), queues the scroll
+   via _pendingScrollId for when the batch completes. */
+function highlightAndScrollToCard(id) {
+  var found = false;
+  var cards = document.querySelectorAll(".place-card");
+  cards.forEach(function(card) {
+    if (String(card.dataset.placeId) === String(id)) {
+      card.classList.add("selected");
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      found = true;
+    } else {
+      card.classList.remove("selected");
+    }
+  });
+  if (!found) _pendingScrollId = id;
+  else _pendingScrollId = null;
+}
+
+/* Toggles the category chips section between expanded and collapsed */
+function toggleCategories() {
+  categoriesCollapsed = !categoriesCollapsed;
+  var chips = document.getElementById("category-chips");
+  var arrow = document.getElementById("category-arrow");
+  if (categoriesCollapsed) {
+    chips.classList.add("collapsed");
+    arrow.classList.add("collapsed");
+  } else {
+    chips.classList.remove("collapsed");
+    arrow.classList.remove("collapsed");
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   LANGUAGE
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Toggles between German and English, then updates all UI text and re-renders */
+function toggleLanguage() {
+  lang = lang === "de" ? "en" : "de";
+  applyLanguage();
+}
+
+/* Opens the Google Maps list link for the current language in a new tab */
+function openListLink() {
+  var url = lang === "de" ? LIST_LINK_DE : LIST_LINK_EN;
+  window.open(url, "_blank");
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   SUGGEST MODAL
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Populates the category dropdown in the suggest form with current categories */
+function populateSuggestCategories() {
+  var sel = document.getElementById("sug-category");
+  sel.innerHTML = '<option value="">—</option>';
+  allCategories.forEach(function(cat) {
+    var opt = document.createElement("option");
+    opt.value = cat.key;
+    opt.textContent = lang === "de" ? cat.name_de : cat.name_en;
+    sel.appendChild(opt);
+  });
+}
+
+/* Opens the suggest-a-place modal and initializes the mini map picker */
+function openSuggestModal() {
+  document.getElementById("suggest-modal").classList.add("open");
+  setTimeout(function() {
+    if (!suggestMap) {
+      suggestMap = L.map("suggest-map").setView([DEFAULT_LAT, DEFAULT_LNG], DEFAULT_ZOOM);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: '&copy; OSM', maxZoom: 19 }).addTo(suggestMap);
+      suggestMap.on("click", function(e) { setSuggestLocation(e.latlng.lat, e.latlng.lng); });
+    } else { suggestMap.invalidateSize(); }
+  }, 100);
+}
+
+/* Places or moves the suggestion marker, updates coordinate fields,
+   and triggers reverse geocoding to auto-fill the address */
+function setSuggestLocation(lat, lng) {
+  document.getElementById("sug-lat").value = lat.toFixed(7);
+  document.getElementById("sug-lng").value = lng.toFixed(7);
+  var latlng = L.latLng(lat, lng);
+  if (suggestMarker) { suggestMarker.setLatLng(latlng); }
+  else {
+    suggestMarker = L.marker(latlng, { draggable: true }).addTo(suggestMap);
+    suggestMarker.on("dragend", function() {
+      var pos = suggestMarker.getLatLng();
+      document.getElementById("sug-lat").value = pos.lat.toFixed(7);
+      document.getElementById("sug-lng").value = pos.lng.toFixed(7);
+      reverseGeocode(pos.lat, pos.lng);
+    });
+  }
+  suggestMap.setView(latlng, Math.max(suggestMap.getZoom(), 15));
+  document.getElementById("map-picker-hint").textContent = lang === "de" ? "📍 Markierung gesetzt! Du kannst sie auch verschieben." : "📍 Marker placed! You can also drag it.";
+  reverseGeocode(lat, lng);
+}
+
+/* Uses the browser's geolocation to set the suggestion location on the mini map */
+function useMyLocationSuggest() {
+  if (!navigator.geolocation) { showToast(lang === "de" ? "Standorterkennung wird nicht unterstützt." : "Geolocation is not supported."); return; }
+  var btn = document.getElementById("locate-suggest-btn");
+  btn.disabled = true;
+  document.getElementById("locate-suggest-text").textContent = lang === "de" ? "Suche…" : "Locating…";
+  navigator.geolocation.getCurrentPosition(function(pos) {
+    btn.disabled = false;
+    document.getElementById("locate-suggest-text").textContent = lang === "de" ? "Mein Standort" : "My location";
+    setSuggestLocation(pos.coords.latitude, pos.coords.longitude);
+  }, function(err) {
+    btn.disabled = false;
+    document.getElementById("locate-suggest-text").textContent = lang === "de" ? "Mein Standort" : "My location";
+    if (err.code === 1) showToast(lang === "de" ? "Standortzugriff verweigert." : "Location access denied.");
+    else if (err.code === 2) showToast(lang === "de" ? "Standort nicht verfügbar." : "Location unavailable.");
+    else showToast(lang === "de" ? "Standort-Zeitüberschreitung." : "Location timeout.");
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
+/* Reverse-geocodes coordinates via Nominatim (with 400ms debounce)
+   and auto-fills the address field in the suggest form */
+function reverseGeocode(lat, lng) {
+  var loadingEl = document.getElementById("address-loading");
+  loadingEl.textContent = lang === "de" ? "Adresse wird gesucht…" : "Looking up address…";
+  if (reverseGeocodeTimeout) clearTimeout(reverseGeocodeTimeout);
+  reverseGeocodeTimeout = setTimeout(function() {
+    var url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=" + lat + "&lon=" + lng + "&zoom=18&addressdetails=1&accept-language=" + lang;
+    fetch(url, { headers: { "User-Agent": "ViennaWalksApp/1.0" } })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+      loadingEl.textContent = "";
+      if (data && data.display_name) {
+        var addr = data.address || {};
+        var parts = [];
+        if (addr.road) { var road = addr.road; if (addr.house_number) road += " " + addr.house_number; parts.push(road); }
+        if (addr.postcode || addr.suburb || addr.city_district) parts.push([addr.postcode, addr.suburb || addr.city_district].filter(Boolean).join(" "));
+        if (addr.city || addr.town || addr.village) parts.push(addr.city || addr.town || addr.village);
+        document.getElementById("sug-address").value = parts.length > 0 ? parts.join(", ") : data.display_name;
+      }
+    }).catch(function() { loadingEl.textContent = ""; });
+  }, 400);
+}
+
+/* Closes the suggest modal overlay */
+function closeSuggestModal() { document.getElementById("suggest-modal").classList.remove("open"); }
+
+/* Resets all fields in the suggest form and removes the map marker */
+function clearSuggestForm() {
+  ["sug-name","sug-lat","sug-lng","sug-address","sug-comment","sug-author"].forEach(function(id) { document.getElementById(id).value = ""; });
+  document.getElementById("sug-category").selectedIndex = 0;
+  document.getElementById("address-loading").textContent = "";
+  document.getElementById("map-picker-hint").textContent = lang === "de" ? "Klicke auf die Karte, um den Ort zu markieren." : "Click on the map to mark the location.";
+  if (suggestMarker && suggestMap) { suggestMap.removeLayer(suggestMarker); suggestMarker = null; }
+}
+
+/* Validates and submits the suggestion form to the API via POST */
+async function submitSuggestion() {
+  var lat = document.getElementById("sug-lat").value.trim();
+  var lng = document.getElementById("sug-lng").value.trim();
+  if (!lat || !lng) { showToast(lang === "de" ? "Bitte Ort auf der Karte markieren." : "Please pick a location on the map."); return; }
+  var payload = {
+    action: "suggest",
+    name: document.getElementById("sug-name").value.trim(),
+    lat: parseFloat(lat) || "",
+    lng: parseFloat(lng) || "",
+    category: document.getElementById("sug-category").value,
+    comment: document.getElementById("sug-comment").value.trim(),
+    address: document.getElementById("sug-address").value.trim(),
+    submitted_by: document.getElementById("sug-author").value.trim()
+  };
+  try {
+    await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    showToast(lang === "de" ? "Danke für deinen Vorschlag! 🎉" : "Thanks for your suggestion! 🎉");
+    closeSuggestModal(); clearSuggestForm();
+  } catch (e) {
+    showToast(lang === "de" ? "Fehler beim Senden." : "Error submitting.");
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   FEEDBACK MODAL
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Opens the feedback modal for a specific place (looked up by ID).
+   Shows a toast and aborts if data hasn't loaded or the place isn't found. */
+function openFeedbackModal(id) {
+  if (!allPlaces || allPlaces.length === 0) { showToast(lang === "de" ? "Daten werden noch geladen…" : "Data still loading, please try again."); return; }
+  var place = allPlaces.find(function(p) { return p && String(p.id).trim() === String(id).trim(); });
+  if (!place) { showToast(lang === "de" ? "Ort nicht gefunden." : "Could not find this location."); return; }
+  feedbackPlace = place;
+  document.getElementById("fb-place-name").textContent = place.name;
+  document.getElementById("fb-text").value = "";
+  document.getElementById("fb-text").placeholder = lang === "de" ? "Dein Feedback zu diesem Ort…" : "Your feedback about this place…";
+  document.getElementById("fb-text-label").textContent = lang === "de" ? "Dein Feedback" : "Your feedback";
+  document.getElementById("fb-cancel-text").textContent = lang === "de" ? "Abbrechen" : "Cancel";
+  document.getElementById("fb-submit-text").textContent = lang === "de" ? "Absenden" : "Submit";
+  document.getElementById("feedback-modal").classList.add("open");
+}
+
+/* Closes the feedback modal and clears the stored place reference */
+function closeFeedbackModal() {
+  document.getElementById("feedback-modal").classList.remove("open");
+  feedbackPlace = null;
+}
+
+/* Validates and submits the feedback form to the API via POST */
+async function submitFeedback() {
+  var comment = document.getElementById("fb-text").value.trim();
+  if (!comment) { showToast(lang === "de" ? "Bitte Feedback eingeben." : "Please enter a comment."); return; }
+  if (!feedbackPlace) { showToast(lang === "de" ? "Kein Ort ausgewählt." : "No place selected."); return; }
+  var btn = document.getElementById("fb-submit-text");
+  btn.disabled = true;
+  btn.textContent = lang === "de" ? "Sende…" : "Sending…";
+  var payload = { action: "feedback", place: feedbackPlace, comment: comment };
+  try {
+    await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    showToast(lang === "de" ? "Feedback gesendet — danke! 🎉" : "Feedback submitted — thank you! 🎉");
+    closeFeedbackModal();
+  } catch (err) {
+    showToast(lang === "de" ? "Fehler beim Senden." : "Error submitting feedback.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = lang === "de" ? "Absenden" : "Submit";
+  }
+}
+
+</script>
+</body>
+</html>
