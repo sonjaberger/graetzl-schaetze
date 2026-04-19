@@ -3,7 +3,7 @@
 An interactive map for discovering and sharing local hidden gems in a city. 
 Built for Vienna, but easily adaptable to any city.
 
-**[Live Demo](https://sonjaberger.github.io/graetzl-schaetze/)**
+**[Live Demo](https://github.com/sonjaberger/graetzl-schaetze)**
 
 ## Features
 
@@ -46,7 +46,7 @@ The spreadsheet needs 4 sheets:
 
 See `google_sheets_template.xlsx`.
 
-## Apps Script
+### Apps Script
 
 The code for the Apps Script can be found in `apps_script.gs`. In your Google Sheet, go Extensions > Apps Script and paste it there. Then deploy the script, giving access to "Everyone". Copy the URL and paste it to `API_URL` in `index.html`.
 
