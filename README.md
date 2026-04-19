@@ -3,7 +3,7 @@
 An interactive map for discovering and sharing local hidden gems in a city. 
 Built for Vienna, but easily adaptable to any city.
 
-**[Live Demo](https://github.com/sonjaberger/graetzl-schaetze)**
+**[Live Demo](https://sonjaberger.github.io/graetzl-schaetze/)**
 
 ## Features
 
